@@ -68,8 +68,8 @@ jobs:
 
       - name: Download submit pack
         run: |
-          curl -fsSL -o pack.zip https://github.com/azizp0549/apex-drift/releases/download/pack-v1/racing-submit-pack.zip
-          echo "9e8f3a69c1713a3b7d7fcced2bb1f0fe6974a206af0cb45e2f66be98d250fee0  pack.zip" | sha256sum -c -
+          curl -fsSL -o pack.zip https://github.com/azizp0549/apex-drift/releases/download/pack-v2/racing-submit-pack.zip
+          echo "69e19f583003b2e8b8021c6cb5e828f2f86a2e10a88c2b7740bfa8c18e754afe  pack.zip" | sha256sum -c -
           unzip -q pack.zip
           ls racing-submit-pack/
 
