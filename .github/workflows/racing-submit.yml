@@ -1,0 +1,137 @@
+# Submit APEX DRIFT to make.fun via GitHub Actions.
+#
+# Competition: best-racing-game-20261202-2000 ($100, free entry).
+# Deadline: 4 Dec 2026 03:00 WIB. Entry type: public GitHub repo
+# (https://github.com/azizp0549/apex-drift) + commit on its `submission` branch.
+# This workflow lives IN that repo, so its GITHUB_TOKEN can push the branch.
+#
+# Two runs (the login approval is a human step in the middle):
+#   1. phase=submit -> runs submit.sh, prints the make.fun connect code/link.
+#      Relay the code to the owner; he approves it at the link signed in as
+#      @aznovzkapes (code valid 15 min). submit.sh waits 840 s for the approval.
+#      If the run prints SUBMITTED, done.
+#   2. phase=finish -> only if run 1 ended WAITING_FOR_APPROVAL. Needs the
+#      submit run's id (submit_run_id input): restores the saved state with
+#      `gh run download`, completes the login, submits.
+#
+# The runner is ephemeral: wallet.json + state are saved as a workflow
+# artifact in BOTH runs. NEVER commit wallet.json, NEVER print it in logs.
+# It holds the entry's payout wallet: download the final artifact and store
+# wallet.json mode 600 on the VM (see the run's submit notes).
+name: Submit to make.fun — APEX DRIFT
+
+"on":
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: 'submit = run submit.sh and print the connect code; finish = complete login and submit'
+        required: true
+        default: submit
+        type: choice
+        options:
+          - submit
+          - finish
+      submit_run_id:
+        description: 'finish only: the numeric id of the phase=submit run (from its URL)'
+        required: false
+        default: ''
+        type: string
+      repo_url:
+        description: 'Public GitHub repo for the entry'
+        required: false
+        default: 'https://github.com/azizp0549/apex-drift'
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: makefun-racing-submit
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    if: ${{ inputs.phase == 'submit' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Tool versions
+        run: |
+          node --version
+          git --version
+          gh --version
+
+      - name: Download submit pack
+        run: |
+          curl -fsSL -o pack.zip https://racing-submit-pack.surge.sh/racing-submit-pack.zip
+          echo "9e8f3a69c1713a3b7d7fcced2bb1f0fe6974a206af0cb45e2f66be98d250fee0  pack.zip" | sha256sum -c -
+          unzip -q pack.zip
+          ls racing-submit-pack/
+
+      - name: Authenticate git with the workflow token
+        run: gh auth setup-git
+
+      - name: Run submit.sh (prints the make.fun connect code)
+        env:
+          REPO_URL: ${{ inputs.repo_url }}
+        run: |
+          cd racing-submit-pack
+          bash submit.sh "$REPO_URL"
+
+      - name: Collect login credentials if present (never printed)
+        if: always()
+        run: |
+          cd racing-submit-pack
+          if [ -f ~/.makefun/credentials ]; then cp ~/.makefun/credentials ./makefun-credentials; chmod 600 ./makefun-credentials; fi
+          ls -la
+
+      - name: Save wallet + state as artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: racing-submit-state
+          path: racing-submit-pack/
+          retention-days: 7
+
+  finish:
+    if: ${{ inputs.phase == 'finish' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Restore submit state from the submit run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "${{ inputs.submit_run_id }}" ]; then echo "submit_run_id is required for phase=finish"; exit 1; fi
+          gh run download "${{ inputs.submit_run_id }}" --name racing-submit-state --dir racing-submit-pack
+          ls racing-submit-pack/
+
+      - name: Run finish.sh (completes login and submits)
+        run: |
+          cd racing-submit-pack
+          bash finish.sh
+
+      - name: Collect login credentials if present (never printed)
+        if: always()
+        run: |
+          cd racing-submit-pack
+          if [ -f ~/.makefun/credentials ]; then cp ~/.makefun/credentials ./makefun-credentials; chmod 600 ./makefun-credentials; fi
+          ls -la
+
+      - name: Save final wallet + credentials as artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: racing-final-state
+          path: racing-submit-pack/
+          retention-days: 30
