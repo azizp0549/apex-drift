@@ -74,10 +74,13 @@ jobs:
           ls racing-submit-pack/
 
       - name: Authenticate git with the workflow token
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: gh auth setup-git
 
       - name: Run submit.sh (prints the make.fun connect code)
         env:
+          GH_TOKEN: ${{ github.token }}
           REPO_URL: ${{ inputs.repo_url }}
         run: |
           cd racing-submit-pack
